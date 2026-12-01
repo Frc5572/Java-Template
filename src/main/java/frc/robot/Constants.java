@@ -32,8 +32,8 @@ import frc.robot.util.constants.TalonFXConstantsBuilder;
 public final class Constants {
 
     /**
-     * If true, {@link frc.robot.util.constants.TunableConstants} are published to NetworkTables
-     * and can be edited live. If false, they keep their code values.
+     * If true, {@link frc.robot.util.constants.TunableConstants} are published to NetworkTables and
+     * can be edited live. If false, they keep their code values.
      */
     public static final boolean tunable = true;
 
@@ -104,25 +104,30 @@ public final class Constants {
         public static final double angleGearRatio = ((150.0 / 7.0) / 1.0); // (150 / 7) : 1
 
         /* Drive Motor (shared by all modules) */
+        // @formatter:off
         public static final TalonFXConstants driveMotor =
             new TalonFXConstantsBuilder("Swerve/DriveMotor")
                 .clockwisePositive(true)
                 .supplyCurrentLimit(35.0)
                 .supplyCurrentLowerLimit(60.0)
                 .supplyCurrentLowerTime(0.1)
-                // A small open loop ramp helps with wear, tipping, etc.
                 .openLoopRamp(0.25)
                 .closedLoopRamp(0.0)
                 .finish();
+        // @formatter:on
 
         /* Drive Motor PID and SysId Characterization Values */
-        public static final PIDConstants drivePid = new PIDConstantsBuilder("Swerve/DrivePID")
-            .kP(0.0012)
-            .kS(0.251)
-            .kV(0.990)
-            .finish();
+        // @formatter:off
+        public static final PIDConstants drivePid =
+            new PIDConstantsBuilder("Swerve/DrivePID")
+                .kP(0.0012)
+                .kS(0.251)
+                .kV(0.990)
+                .finish();
+        // @formatter:on
 
         /* Angle Motor (shared by all modules) */
+        // @formatter:off
         public static final TalonFXConstants angleMotor =
             new TalonFXConstantsBuilder("Swerve/AngleMotor")
                 .clockwisePositive(true)
@@ -130,11 +135,15 @@ public final class Constants {
                 .supplyCurrentLowerLimit(40.0)
                 .supplyCurrentLowerTime(0.1)
                 .finish();
+        // @formatter:on
 
         /* Angle Motor PID Values */
-        public static final PIDConstants anglePid = new PIDConstantsBuilder("Swerve/AnglePID")
-            .kP(100.0)
-            .finish();
+        // @formatter:off
+        public static final PIDConstants anglePid =
+            new PIDConstantsBuilder("Swerve/AnglePID")
+                .kP(100.0)
+                .finish();
+        // @formatter:on
 
         /* Swerve Profiling Values */
         /** Meters per Second */
