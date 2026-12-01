@@ -5,16 +5,25 @@ import java.awt.Color;
 import java.awt.Component;
 import java.awt.FlowLayout;
 import java.awt.Font;
+import java.awt.Rectangle;
+import java.awt.event.ActionEvent;
+import java.awt.event.KeyEvent;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import javax.swing.AbstractAction;
 import javax.swing.BorderFactory;
+import javax.swing.Icon;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JFrame;
@@ -25,12 +34,16 @@ import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
+import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
+import javax.swing.UIManager;
 import javax.swing.WindowConstants;
 import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.TableCellEditor;
 import javax.swing.table.TableCellRenderer;
 import edu.wpi.first.math.geometry.Rotation2d;
+import frc.tuner.TunerTableModel.Folder;
+import frc.tuner.TunerTableModel.Node;
 import frc.tuner.TunerTableModel.Row;
 import frc.tuner.source.SourceEditor;
 import frc.tuner.source.SourceIndex;
@@ -49,6 +62,8 @@ public final class Tuner {
 
     private static final Path SOURCE_ROOT = Path.of("src/main/java");
     private static final Color DIFFERS = new Color(255, 236, 179);
+    /** Indent per tree level, in pixels. */
+    private static final int INDENT = 16;
 
     private final JFrame frame = new JFrame("Tuner");
     private final JLabel status = new JLabel("Disconnected");
@@ -82,11 +97,19 @@ public final class Tuner {
         JButton reload = new JButton("Reload source");
         reload.addActionListener(e -> reload());
         JButton revert = new JButton("Revert selected");
-        revert.setToolTipText("Send the source value of each selected row to the robot");
+        revert.setToolTipText(
+            "Send the source value of each selected key, or every key in a selected folder, to"
+                + " the robot");
         revert.addActionListener(e -> revertSelected());
         JButton zero = new JButton("Zero swerve offsets...");
         zero.addActionListener(e -> zeroSwerveOffsets());
         JPanel bottom = new JPanel(new FlowLayout(FlowLayout.LEFT));
+        JButton expandAll = new JButton("Expand all");
+        expandAll.addActionListener(e -> model.setAllExpanded(true));
+        JButton collapseAll = new JButton("Collapse all");
+        collapseAll.addActionListener(e -> model.setAllExpanded(false));
+        bottom.add(expandAll);
+        bottom.add(collapseAll);
         bottom.add(save);
         bottom.add(reload);
         bottom.add(revert);
@@ -113,11 +136,15 @@ public final class Tuner {
 
     private JTable createTable() {
         DefaultTableCellRenderer text = new DefaultTableCellRenderer();
+        NameRenderer names = new NameRenderer();
         JTable t = new JTable(model) {
             @Override
             public TableCellRenderer getCellRenderer(int row, int column) {
+                if (column == TunerTableModel.NAME) {
+                    return names;
+                }
                 if (column == TunerTableModel.ROBOT
-                    && modelRow(row).robot instanceof Value.BooleanValue) {
+                    && model.node(row) instanceof Row r && r.robot instanceof Value.BooleanValue) {
                     return getDefaultRenderer(Boolean.class);
                 }
                 return text;
@@ -126,14 +153,10 @@ public final class Tuner {
             @Override
             public TableCellEditor getCellEditor(int row, int column) {
                 if (column == TunerTableModel.ROBOT
-                    && modelRow(row).robot instanceof Value.BooleanValue) {
+                    && model.node(row) instanceof Row r && r.robot instanceof Value.BooleanValue) {
                     return getDefaultEditor(Boolean.class);
                 }
                 return super.getCellEditor(row, column);
-            }
-
-            private Row modelRow(int viewRow) {
-                return model.row(convertRowIndexToModel(viewRow));
             }
 
             @Override
@@ -151,21 +174,122 @@ public final class Tuner {
             @Override
             public Component prepareRenderer(TableCellRenderer renderer, int row, int column) {
                 Component c = super.prepareRenderer(renderer, row, column);
-                Row r = modelRow(row);
+                Node n = model.node(row);
+                boolean differs = n.differs();
+                // An expanded folder's keys show the highlight themselves
+                boolean highlight = differs
+                    && !(n instanceof Folder f && model.isExpanded(f));
                 if (!isRowSelected(row)) {
-                    c.setBackground(r.differs() ? DIFFERS : getBackground());
+                    c.setBackground(highlight ? DIFFERS : getBackground());
                 }
                 if (c instanceof JCheckBox box) {
                     box.setOpaque(true);
                 }
-                c.setFont(getFont().deriveFont(r.differs() ? Font.BOLD : Font.PLAIN));
+                c.setFont(getFont().deriveFont(differs ? Font.BOLD : Font.PLAIN));
                 return c;
             }
         };
-        t.setAutoCreateRowSorter(true);
         t.setRowHeight(22);
         t.putClientProperty("terminateEditOnFocusLost", true);
+        t.getColumnModel().getColumn(TunerTableModel.NAME).setPreferredWidth(300);
+
+        // Click the arrow, or double-click anywhere on the row, to expand or collapse a folder
+        t.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mousePressed(MouseEvent e) {
+                int row = t.rowAtPoint(e.getPoint());
+                if (row < 0 || !SwingUtilities.isLeftMouseButton(e)
+                    || !(model.node(row) instanceof Folder f)) {
+                    return;
+                }
+                boolean onArrow = t.columnAtPoint(e.getPoint()) == TunerTableModel.NAME
+                    && onArrow(t.getCellRect(row, TunerTableModel.NAME, false), f, e.getX());
+                if (onArrow ? e.getClickCount() == 1 : e.getClickCount() == 2) {
+                    model.setExpanded(f, !model.isExpanded(f));
+                }
+            }
+        });
+        // Right expands a folder, Left collapses it or moves to the enclosing folder
+        t.getInputMap(JTable.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT)
+            .put(KeyStroke.getKeyStroke(KeyEvent.VK_RIGHT, 0), "expandFolder");
+        t.getInputMap(JTable.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT)
+            .put(KeyStroke.getKeyStroke(KeyEvent.VK_LEFT, 0), "collapseFolder");
+        t.getActionMap().put("expandFolder", new AbstractAction() {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                int row = t.getSelectionModel().getLeadSelectionIndex();
+                if (row >= 0 && row < t.getRowCount() && model.node(row) instanceof Folder f) {
+                    model.setExpanded(f, true);
+                }
+            }
+        });
+        t.getActionMap().put("collapseFolder", new AbstractAction() {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                int row = t.getSelectionModel().getLeadSelectionIndex();
+                if (row < 0 || row >= t.getRowCount()) {
+                    return;
+                }
+                Node n = model.node(row);
+                if (n instanceof Folder f && model.isExpanded(f)) {
+                    model.setExpanded(f, false);
+                } else if (n.parent() != null) {
+                    int parent = model.indexOf(n.parent());
+                    t.setRowSelectionInterval(parent, parent);
+                    t.scrollRectToVisible(t.getCellRect(parent, 0, true));
+                }
+            }
+        });
         return t;
+    }
+
+    /** Arrow icons from the look and feel, or null to fall back to text. */
+    private static final Icon EXPANDED = UIManager.getIcon("Tree.expandedIcon");
+    private static final Icon COLLAPSED = UIManager.getIcon("Tree.collapsedIcon");
+
+    /** Width of the arrow, so keys line up with their folder's label. */
+    private static int arrowWidth() {
+        return EXPANDED != null && COLLAPSED != null
+            ? Math.max(EXPANDED.getIconWidth(), COLLAPSED.getIconWidth()) : 12;
+    }
+
+    private static int indentOf(Node n) {
+        return 4 + n.depth() * INDENT;
+    }
+
+    private static boolean onArrow(Rectangle cell, Folder f, int x) {
+        int start = cell.x + indentOf(f);
+        return x >= start - 2 && x < start + arrowWidth() + 4;
+    }
+
+    /** Name column: indented label with an expand/collapse arrow on folders. */
+    private final class NameRenderer extends DefaultTableCellRenderer {
+        @Override
+        public Component getTableCellRendererComponent(JTable t, Object value,
+            boolean selected, boolean focused, int row, int column) {
+            super.getTableCellRendererComponent(t, value, selected, focused, row, column);
+            Node n = model.node(row);
+            int left = indentOf(n);
+            if (n instanceof Folder f) {
+                boolean open = model.isExpanded(f);
+                Icon icon = open ? EXPANDED : COLLAPSED;
+                if (icon != null) {
+                    setIcon(icon);
+                } else {
+                    setIcon(null);
+                    setText((open ? "\u25BE " : "\u25B8 ") + f.label());
+                }
+                setToolTipText(f.path);
+            } else {
+                Row r = (Row) n;
+                setIcon(null);
+                left += arrowWidth() + getIconTextGap();
+                setToolTipText(r.name + " / " + r.key);
+            }
+            setBorder(BorderFactory.createCompoundBorder(getBorder(),
+                BorderFactory.createEmptyBorder(0, left, 0, 0)));
+            return this;
+        }
     }
 
     private void onUpdate(RobotConnection.Update u) {
@@ -255,8 +379,16 @@ public final class Tuner {
     }
 
     private void revertSelected() {
-        for (int viewRow : table.getSelectedRows()) {
-            Row r = model.row(table.convertRowIndexToModel(viewRow));
+        Set<Row> keys = new LinkedHashSet<>();
+        for (int i : table.getSelectedRows()) {
+            Node n = model.node(i);
+            if (n instanceof Folder f) {
+                keys.addAll(f.allKeys());
+            } else {
+                keys.add((Row) n);
+            }
+        }
+        for (Row r : keys) {
             Value saved = r.saved.value();
             if (saved != null && r.robot != null && saved.getClass() == r.robot.getClass()) {
                 model.send(r, saved);
