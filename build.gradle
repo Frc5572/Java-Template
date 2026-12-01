@@ -88,7 +88,7 @@ task(replayWatch, type: JavaExec) {
     classpath = sourceSets.main.runtimeClasspath
 }
 dependencies {
-    annotationProcessor wpi.java.deps.wpilibAnnotations()
+    // annotationProcessor wpi.java.deps.wpilibAnnotations()
     implementation wpi.java.deps.wpilib()
     implementation wpi.java.vendor.java()
 
@@ -106,7 +106,8 @@ dependencies {
     nativeRelease wpi.java.vendor.jniRelease(wpi.platforms.desktop)
     simulationRelease wpi.sim.enableRelease()
 
-    annotationProcessor 'com.github.Frc5572:RobotTools:v2.2'
+    annotationProcessor 'com.github.Frc5572.RobotTools:processor:2027-updates-SNAPSHOT'
+    implementation 'com.github.Frc5572.RobotTools:annotations:2027-updates-SNAPSHOT'
     implementation 'org.jspecify:jspecify:1.0.0'
 
     implementation 'org.apache.httpcomponents:httpclient:4.5.14'
@@ -119,8 +120,8 @@ dependencies {
     testImplementation 'com.github.javaparser:javaparser-core:3.28.2'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 
-    def akitJson = new groovy.json.JsonSlurper().parseText(new File(projectDir.getAbsolutePath() + "/vendordeps/AdvantageKit.json").text)
-    annotationProcessor "org.littletonrobotics.akit:akit-autolog:$akitJson.version"
+    // def akitJson = new groovy.json.JsonSlurper().parseText(new File(projectDir.getAbsolutePath() + "/vendordeps/AdvantageKit.json").text)
+    // annotationProcessor "org.littletonrobotics.akit:akit-autolog:$akitJson.version"
 }
 
 test {
