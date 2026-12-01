@@ -13,7 +13,8 @@ import edu.wpi.first.math.geometry.Rotation2d;
  * <p>
  * Relies on the names used in {@code Constants.Swerve}: encoder groups are
  * {@code Swerve/Module<N>/Encoder}, and {@code SwerveModule} logs the absolute angle as
- * {@code Swerve/Module<N>/angleAbsolutePosition}.
+ * {@code Swerve/Module<N>/AngleAbsolutePosition} (AdvantageKit capitalizes
+ * {@code @AutoLog} field names).
  */
 public final class SwerveOffsets {
 
@@ -40,7 +41,7 @@ public final class SwerveOffsets {
         if (!m.matches()) {
             throw new IllegalArgumentException(name);
         }
-        return "Swerve/Module" + m.group(1) + "/angleAbsolutePosition";
+        return "Swerve/Module" + m.group(1) + "/AngleAbsolutePosition";
     }
 
     /**

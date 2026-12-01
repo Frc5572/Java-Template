@@ -20,7 +20,7 @@ class TunerRobotTest {
         // Wraps into [-0.5, 0.5)
         assertEquals(-0.4, SwerveOffsets.zeroedOffset(0.4, -0.2), 1e-12);
         assertEquals(0.3, SwerveOffsets.zeroedOffset(-0.4, 0.3), 1e-12);
-        assertEquals("Swerve/Module2/angleAbsolutePosition",
+        assertEquals("Swerve/Module2/AngleAbsolutePosition",
             SwerveOffsets.absoluteAngleKey("Swerve/Module2/Encoder"));
     }
 
