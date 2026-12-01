@@ -277,7 +277,7 @@ public final class Tuner {
                     setIcon(icon);
                 } else {
                     setIcon(null);
-                    setText((open ? "\u25BE " : "\u25B8 ") + f.label());
+                    setText((open ? "▾ " : "▸ ") + f.label());
                 }
                 setToolTipText(f.path);
             } else {
