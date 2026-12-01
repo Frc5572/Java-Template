@@ -1,7 +1,7 @@
 package frc.robot.subsystems.swerve.mod;
 
 import org.jspecify.annotations.NullMarked;
-import edu.wpi.first.math.geometry.Rotation2d;
+import frc.robot.util.constants.CANcoderConstants;
 import frc.robot.util.typestate.InitField;
 import frc.robot.util.typestate.RequiredField;
 import frc.robot.util.typestate.TypeStateBuilder;
@@ -36,18 +36,21 @@ public class ModuleConstants {
     /** CAN ID for the CANCoder */
     public final int canCoderId;
 
-    /** Reported angle when wheel is straight */
-    public final Rotation2d angleOffset;
+    /**
+     * CANcoder settings. The magnet offset is the negated reported angle (in rotations) when the
+     * wheel is straight.
+     */
+    public final CANcoderConstants encoder;
 
     /** Per-module constants */
     @TypeStateBuilder("ModuleConstantsBuilder")
     public ModuleConstants(@RequiredField int driveMotorId, @RequiredField int angleMotorId,
-        @RequiredField int canCoderId, @RequiredField Rotation2d angleOffset,
+        @RequiredField int canCoderId, @RequiredField CANcoderConstants encoder,
         @InitField ModuleKind kind) {
         this.driveMotorId = driveMotorId;
         this.angleMotorId = angleMotorId;
         this.canCoderId = canCoderId;
-        this.angleOffset = angleOffset;
+        this.encoder = encoder;
         this.kind = kind;
     }
 

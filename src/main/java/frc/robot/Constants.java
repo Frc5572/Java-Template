@@ -2,9 +2,7 @@ package frc.robot;
 
 import static edu.wpi.first.units.Units.Degrees;
 import static edu.wpi.first.units.Units.Inches;
-import com.ctre.phoenix6.signals.InvertedValue;
 import com.ctre.phoenix6.signals.NeutralModeValue;
-import com.ctre.phoenix6.signals.SensorDirectionValue;
 import com.studica.frc.AHRS.NavXComType;
 import edu.wpi.first.apriltag.AprilTagFieldLayout;
 import edu.wpi.first.apriltag.AprilTagFields;
@@ -22,11 +20,22 @@ import frc.robot.subsystems.swerve.mod.ModuleConstants.ModuleKind;
 import frc.robot.subsystems.swerve.mod.ModuleConstantsBuilder;
 import frc.robot.subsystems.vision.CameraConstants;
 import frc.robot.subsystems.vision.CameraConstantsBuilder;
+import frc.robot.util.constants.CANcoderConstantsBuilder;
+import frc.robot.util.constants.PIDConstants;
+import frc.robot.util.constants.PIDConstantsBuilder;
+import frc.robot.util.constants.TalonFXConstants;
+import frc.robot.util.constants.TalonFXConstantsBuilder;
 
 /**
  * Constants file.
  */
 public final class Constants {
+
+    /**
+     * If true, {@link frc.robot.util.constants.TunableConstants} are published to NetworkTables
+     * and can be edited live. If false, they keep their code values.
+     */
+    public static final boolean tunable = true;
 
     /** Constants for driver controls */
     public static class DriverControls {
@@ -94,47 +103,38 @@ public final class Constants {
         public static final double driveGearRatio = (8.14 / 1.0); // MK4i L1
         public static final double angleGearRatio = ((150.0 / 7.0) / 1.0); // (150 / 7) : 1
 
-        /* Motor Inverts */
-        public static final InvertedValue angleMotorInvert = InvertedValue.Clockwise_Positive;
-        public static final InvertedValue driveMotorInvert = InvertedValue.Clockwise_Positive;
+        /* Drive Motor (shared by all modules) */
+        public static final TalonFXConstants driveMotor =
+            new TalonFXConstantsBuilder("Swerve/DriveMotor")
+                .clockwisePositive(true)
+                .supplyCurrentLimit(35.0)
+                .supplyCurrentLowerLimit(60.0)
+                .supplyCurrentLowerTime(0.1)
+                // A small open loop ramp helps with wear, tipping, etc.
+                .openLoopRamp(0.25)
+                .closedLoopRamp(0.0)
+                .finish();
 
-        /* Angle Encoder Invert */
-        public static final SensorDirectionValue cancoderInvert =
-            SensorDirectionValue.CounterClockwise_Positive;
+        /* Drive Motor PID and SysId Characterization Values */
+        public static final PIDConstants drivePid = new PIDConstantsBuilder("Swerve/DrivePID")
+            .kP(0.0012)
+            .kS(0.251)
+            .kV(0.990)
+            .finish();
 
-        /* Swerve Current Limiting */
-        public static final int angleCurrentLimit = 25;
-        public static final int angleCurrentLowerLimit = 40;
-        public static final double angleCurrentLowerTimeThreshold = 0.1;
-        public static final boolean angleEnableCurrentLimit = true;
-
-        public static final int driveCurrentLimit = 35;
-        public static final int driveCurrentLowerLimit = 60;
-        public static final double driveCurrentLowerTimeThreshold = 0.1;
-        public static final boolean driveEnableCurrentLimit = true;
-
-        /*
-         * These values are used by the drive falcon to ramp in open loop and closed loop driving.
-         * We found a small open loop ramp (0.25) helps with wear, tipping, etc
-         */
-        public static final double openLoopRamp = 0.25;
-        public static final double closedLoopRamp = 0.0;
+        /* Angle Motor (shared by all modules) */
+        public static final TalonFXConstants angleMotor =
+            new TalonFXConstantsBuilder("Swerve/AngleMotor")
+                .clockwisePositive(true)
+                .supplyCurrentLimit(25.0)
+                .supplyCurrentLowerLimit(40.0)
+                .supplyCurrentLowerTime(0.1)
+                .finish();
 
         /* Angle Motor PID Values */
-        public static final double angleKP = 100.0;
-        public static final double angleKI = 0.0;
-        public static final double angleKD = 0.0;
-
-        /* Drive Motor PID Values */
-        public static final double driveKP = 0.0012;
-        public static final double driveKI = 0.0;
-        public static final double driveKD = 0.0;
-        public static final double driveKF = 0.0;
-
-        /* Drive Motor Characterization Values From SYSID */
-        public static final double driveKS = 0.251;
-        public static final double driveKV = 0.990;
-        public static final double driveKA = 0.0;
+        public static final PIDConstants anglePid = new PIDConstantsBuilder("Swerve/AnglePID")
+            .kP(100.0)
+            .finish();
 
         /* Swerve Profiling Values */
         /** Meters per Second */
@@ -167,28 +167,40 @@ public final class Constants {
                 .driveMotorId(1)
                 .angleMotorId(0)
                 .canCoderId(1)
-                .angleOffset(Rotation2d.fromRotations(0.106445))
+                .encoder(new CANcoderConstantsBuilder("Swerve/Module0/Encoder")
+                    .clockwisePositive(false)
+                    .magnetOffset(-0.106445)
+                    .finish())
                 .finish(),
             // Front Right Module
             new ModuleConstantsBuilder(ModuleKind.Mk4i)
                 .driveMotorId(7)
                 .angleMotorId(6)
                 .canCoderId(2)
-                .angleOffset(Rotation2d.fromRotations(0.409668))
+                .encoder(new CANcoderConstantsBuilder("Swerve/Module1/Encoder")
+                    .clockwisePositive(false)
+                    .magnetOffset(-0.409668)
+                    .finish())
                 .finish(),
             // Back Left Module
             new ModuleConstantsBuilder(ModuleKind.Mk4n)
                 .driveMotorId(2)
                 .angleMotorId(3)
                 .canCoderId(3)
-                .angleOffset(Rotation2d.fromRotations(0.474121))
+                .encoder(new CANcoderConstantsBuilder("Swerve/Module2/Encoder")
+                    .clockwisePositive(false)
+                    .magnetOffset(-0.474121)
+                    .finish())
                 .finish(),
             // Back Right Module
             new ModuleConstantsBuilder(ModuleKind.Mk4n)
                 .driveMotorId(5)
                 .angleMotorId(4)
                 .canCoderId(4)
-                .angleOffset(Rotation2d.fromRotations(-0.402344))
+                .encoder(new CANcoderConstantsBuilder("Swerve/Module3/Encoder")
+                    .clockwisePositive(false)
+                    .magnetOffset(0.402344)
+                    .finish())
                 .finish(),
         };
         // @formatter:on

@@ -8,6 +8,9 @@ import edu.wpi.first.math.kinematics.SwerveModulePosition;
 import edu.wpi.first.math.kinematics.SwerveModuleState;
 import edu.wpi.first.math.util.Units;
 import frc.robot.Constants;
+import frc.robot.util.constants.CANcoderConstants;
+import frc.robot.util.constants.PIDConstants;
+import frc.robot.util.constants.TalonFXConstants;
 
 /** Swerve Module */
 @NullMarked
@@ -15,6 +18,7 @@ public class SwerveModule {
 
     private final String inputsName;
     private final SwerveModuleIO io;
+    private final CANcoderConstants encoderConstants;
     private final SwerveModuleInputsAutoLogged inputs = new SwerveModuleInputsAutoLogged();
 
     /**
@@ -26,6 +30,7 @@ public class SwerveModule {
     public SwerveModule(int moduleId, SwerveModuleIO io) {
         this.inputsName = "Swerve/Module" + moduleId;
         this.io = io;
+        this.encoderConstants = Constants.Swerve.modulesConstants[moduleId].encoder;
     }
 
     /**
@@ -90,10 +95,22 @@ public class SwerveModule {
         this.io.setAngleBrakeMode(!enabled);
     }
 
+    /** Apply shared drive motor settings and gains */
+    public void applyDriveConstants(TalonFXConstants motor, PIDConstants pid) {
+        this.io.applyDriveConstants(motor, pid);
+    }
+
+    /** Apply shared angle motor settings and gains */
+    public void applyAngleConstants(TalonFXConstants motor, PIDConstants pid) {
+        this.io.applyAngleConstants(motor, pid);
+    }
+
     private SwerveModulePosition[] odometryPositions = new SwerveModulePosition[0];
 
     /** Periodic function (doesn't update inputs) */
     public void periodic() {
+        encoderConstants.ifDirty(io::applyEncoderConstants);
+
         int sampleCount = inputs.odometryDrivePositionsRad.length;
         odometryPositions = new SwerveModulePosition[sampleCount];
         for (int i = 0; i < sampleCount; i++) {

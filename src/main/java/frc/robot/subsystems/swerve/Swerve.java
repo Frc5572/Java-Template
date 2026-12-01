@@ -28,6 +28,7 @@ import frc.robot.subsystems.swerve.util.PhoenixOdometryThread;
 import frc.robot.subsystems.swerve.util.SwerveRateLimiter;
 import frc.robot.subsystems.swerve.util.TuningCommands;
 import frc.robot.util.AllianceFlipUtil;
+import frc.robot.util.constants.TunableConstants;
 
 /**
  * Primary swerve drivetrain subsystem.
@@ -153,6 +154,19 @@ public final class Swerve extends SubsystemBase {
         Logger.processInputs("Swerve/Timestamps", this.inputs);
 
         this.odometryLock.unlock();
+
+        // Shared motor constants are checked once here (not per module) so every module sees the
+        // change.
+        TunableConstants.ifAnyDirty(() -> {
+            for (SwerveModule module : modules) {
+                module.applyDriveConstants(Constants.Swerve.driveMotor, Constants.Swerve.drivePid);
+            }
+        }, Constants.Swerve.driveMotor, Constants.Swerve.drivePid);
+        TunableConstants.ifAnyDirty(() -> {
+            for (SwerveModule module : modules) {
+                module.applyAngleConstants(Constants.Swerve.angleMotor, Constants.Swerve.anglePid);
+            }
+        }, Constants.Swerve.angleMotor, Constants.Swerve.anglePid);
 
         for (int i = 0; i < modules.length; i++) {
             this.modules[i].periodic();
