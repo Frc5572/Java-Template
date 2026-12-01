@@ -78,6 +78,7 @@ public final class TunerTableModel extends AbstractTableModel {
         fireTableDataChanged();
     }
 
+    /** The row for {@code name}/{@code key}, or null if the robot hasn't sent it. */
     public Row find(String name, String key) {
         for (Row r : rows) {
             if (r.name.equals(name) && r.key.equals(key)) {
