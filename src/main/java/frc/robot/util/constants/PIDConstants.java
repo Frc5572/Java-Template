@@ -1,21 +1,21 @@
 package frc.robot.util.constants;
 
+import org.frc5572.robotools.annotations.typestate.InitField;
+import org.frc5572.robotools.annotations.typestate.OptionalField;
+import org.frc5572.robotools.annotations.typestate.RequiredField;
+import org.frc5572.robotools.annotations.typestate.TypeStateBuilder;
 import org.jspecify.annotations.NullMarked;
 import com.ctre.phoenix6.configs.Slot0Configs;
 import com.ctre.phoenix6.configs.Slot1Configs;
 import com.ctre.phoenix6.configs.Slot2Configs;
 import com.ctre.phoenix6.signals.GravityTypeValue;
-import frc.robot.util.typestate.InitField;
-import frc.robot.util.typestate.OptionalField;
-import frc.robot.util.typestate.RequiredField;
-import frc.robot.util.typestate.TypeStateBuilder;
 
 /**
  * Tunable PID and feedforward gains for a Phoenix 6 closed-loop slot.
  *
  * <pre>{@code
- * PIDConstants drivePid = new PIDConstantsBuilder("Swerve/DrivePID")
- *     .kP(0.0012).kS(0.251).kV(0.990).finish();
+ * PIDConstants drivePid =
+ *     new PIDConstantsBuilder("Swerve/DrivePID").kP(0.0012).kS(0.251).kV(0.990).finish();
  * }</pre>
  */
 @NullMarked

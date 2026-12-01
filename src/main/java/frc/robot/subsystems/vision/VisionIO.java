@@ -1,6 +1,7 @@
 package frc.robot.subsystems.vision;
 
 import java.util.Optional;
+import org.frc5572.robotools.annotations.GenerateEmptyIO;
 import org.jspecify.annotations.NullMarked;
 import org.littletonrobotics.junction.LogTable;
 import org.littletonrobotics.junction.inputs.LoggableInputs;
@@ -11,7 +12,6 @@ import edu.wpi.first.math.Matrix;
 import edu.wpi.first.math.numbers.N1;
 import edu.wpi.first.math.numbers.N3;
 import edu.wpi.first.math.numbers.N8;
-import frc.robot.util.GenerateEmptyIO;
 
 /** IO Class for Vision */
 @GenerateEmptyIO

@@ -183,8 +183,7 @@ public abstract class TunableConstants<T extends TunableConstants<T>> implements
             this.getter = getter;
             this.setter = setter;
             this.synced = getter.getAsDouble();
-            this.nt =
-                NetworkTableInstance.getDefault().getDoubleTopic(topic(key)).getEntry(synced);
+            this.nt = NetworkTableInstance.getDefault().getDoubleTopic(topic(key)).getEntry(synced);
             publish();
         }
 
@@ -194,7 +193,8 @@ public abstract class TunableConstants<T extends TunableConstants<T>> implements
             }
         }
 
-        // Double.compare treats NaN as equal to itself, so a NaN value doesn't read as always dirty.
+        // Double.compare treats NaN as equal to itself, so a NaN value doesn't read as always
+        // dirty.
         private static boolean same(double a, double b) {
             return Double.compare(a, b) == 0;
         }
@@ -304,8 +304,7 @@ public abstract class TunableConstants<T extends TunableConstants<T>> implements
             this.getter = getter;
             this.setter = setter;
             this.synced = getter.get();
-            this.nt =
-                NetworkTableInstance.getDefault().getStringTopic(topic(key)).getEntry(synced);
+            this.nt = NetworkTableInstance.getDefault().getStringTopic(topic(key)).getEntry(synced);
             publish();
         }
 

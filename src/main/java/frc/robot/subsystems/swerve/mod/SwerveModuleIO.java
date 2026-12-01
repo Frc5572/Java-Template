@@ -1,10 +1,10 @@
 package frc.robot.subsystems.swerve.mod;
 
+import org.frc5572.robotools.annotations.GenerateEmptyIO;
 import org.jspecify.annotations.NullMarked;
 import org.littletonrobotics.junction.AutoLog;
 import edu.wpi.first.math.geometry.Rotation2d;
 import frc.robot.subsystems.swerve.util.PhoenixOdometryThread;
-import frc.robot.util.GenerateEmptyIO;
 import frc.robot.util.constants.CANcoderConstants;
 import frc.robot.util.constants.PIDConstants;
 import frc.robot.util.constants.TalonFXConstants;

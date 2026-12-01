@@ -1,10 +1,10 @@
 package frc.robot.subsystems.swerve;
 
+import org.frc5572.robotools.annotations.GenerateEmptyIO;
 import org.jspecify.annotations.NullMarked;
 import org.littletonrobotics.junction.AutoLog;
 import edu.wpi.first.math.geometry.Pose2d;
 import frc.robot.subsystems.swerve.util.PhoenixOdometryThread;
-import frc.robot.util.GenerateEmptyIO;
 
 /** IO for swerve timestamps */
 @GenerateEmptyIO(PhoenixOdometryThread.class)

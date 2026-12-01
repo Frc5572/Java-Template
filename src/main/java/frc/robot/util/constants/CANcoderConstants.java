@@ -1,21 +1,20 @@
 package frc.robot.util.constants;
 
+import org.frc5572.robotools.annotations.typestate.InitField;
+import org.frc5572.robotools.annotations.typestate.OptionalField;
+import org.frc5572.robotools.annotations.typestate.RequiredField;
+import org.frc5572.robotools.annotations.typestate.TypeStateBuilder;
 import org.jspecify.annotations.NullMarked;
 import com.ctre.phoenix6.configs.CANcoderConfiguration;
 import com.ctre.phoenix6.configs.MagnetSensorConfigs;
 import com.ctre.phoenix6.signals.SensorDirectionValue;
-import frc.robot.util.typestate.InitField;
-import frc.robot.util.typestate.OptionalField;
-import frc.robot.util.typestate.RequiredField;
-import frc.robot.util.typestate.TypeStateBuilder;
 
 /**
  * Tunable CANcoder magnet sensor settings. Optional values default to Phoenix 6's own defaults.
  *
  * <pre>{@code
- * CANcoderConstants encoder = new CANcoderConstantsBuilder("Arm/Encoder")
- *     .clockwisePositive(false).magnetOffset(-0.106445)
- *     .finish();
+ * CANcoderConstants encoder = new CANcoderConstantsBuilder("Arm/Encoder").clockwisePositive(false)
+ *     .magnetOffset(-0.106445).finish();
  * }</pre>
  */
 @NullMarked

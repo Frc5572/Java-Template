@@ -1,14 +1,14 @@
 package frc.robot.subsystems.vision;
 
+import org.frc5572.robotools.annotations.typestate.AltMethod;
+import org.frc5572.robotools.annotations.typestate.OptionalField;
+import org.frc5572.robotools.annotations.typestate.RequiredField;
+import org.frc5572.robotools.annotations.typestate.TypeStateBuilder;
 import org.jspecify.annotations.NullMarked;
 import edu.wpi.first.math.geometry.Rotation2d;
 import edu.wpi.first.math.geometry.Transform3d;
 import edu.wpi.first.units.measure.Frequency;
 import edu.wpi.first.units.measure.Time;
-import frc.robot.util.typestate.AltMethod;
-import frc.robot.util.typestate.OptionalField;
-import frc.robot.util.typestate.RequiredField;
-import frc.robot.util.typestate.TypeStateBuilder;
 
 /** Constants for a camera */
 @NullMarked

@@ -1,10 +1,10 @@
 package frc.robot.subsystems.swerve.mod;
 
+import org.frc5572.robotools.annotations.typestate.InitField;
+import org.frc5572.robotools.annotations.typestate.RequiredField;
+import org.frc5572.robotools.annotations.typestate.TypeStateBuilder;
 import org.jspecify.annotations.NullMarked;
 import frc.robot.util.constants.CANcoderConstants;
-import frc.robot.util.typestate.InitField;
-import frc.robot.util.typestate.RequiredField;
-import frc.robot.util.typestate.TypeStateBuilder;
 
 /** Per-module constants */
 @NullMarked

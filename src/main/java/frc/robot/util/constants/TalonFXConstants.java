@@ -1,12 +1,12 @@
 package frc.robot.util.constants;
 
+import org.frc5572.robotools.annotations.typestate.InitField;
+import org.frc5572.robotools.annotations.typestate.OptionalField;
+import org.frc5572.robotools.annotations.typestate.RequiredField;
+import org.frc5572.robotools.annotations.typestate.TypeStateBuilder;
 import org.jspecify.annotations.NullMarked;
 import com.ctre.phoenix6.configs.TalonFXConfiguration;
 import com.ctre.phoenix6.signals.InvertedValue;
-import frc.robot.util.typestate.InitField;
-import frc.robot.util.typestate.OptionalField;
-import frc.robot.util.typestate.RequiredField;
-import frc.robot.util.typestate.TypeStateBuilder;
 
 /**
  * Tunable general TalonFX settings: output direction, current limits, and ramps. Optional values
@@ -18,10 +18,8 @@ import frc.robot.util.typestate.TypeStateBuilder;
  *
  * <pre>{@code
  * TalonFXConstants driveMotor = new TalonFXConstantsBuilder("Swerve/DriveMotor")
- *     .clockwisePositive(true)
- *     .supplyCurrentLimit(35).supplyCurrentLowerLimit(60).supplyCurrentLowerTime(0.1)
- *     .openLoopRamp(0.25)
- *     .finish();
+ *     .clockwisePositive(true).supplyCurrentLimit(35).supplyCurrentLowerLimit(60)
+ *     .supplyCurrentLowerTime(0.1).openLoopRamp(0.25).finish();
  * }</pre>
  */
 @NullMarked
