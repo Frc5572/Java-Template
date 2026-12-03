@@ -25,8 +25,10 @@ import edu.wpi.first.units.measure.Current;
 import edu.wpi.first.units.measure.Voltage;
 import frc.robot.Constants;
 import frc.robot.subsystems.swerve.util.PhoenixOdometryThread;
-import frc.robot.util.DeviceDebug;
 import frc.robot.util.PhoenixSignals;
+import frc.robot.util.constants.CANcoderConstants;
+import frc.robot.util.constants.PIDConstants;
+import frc.robot.util.constants.TalonFXConstants;
 
 /** Real swerve module implementation (assumes two TalonFXs) */
 @NullMarked
@@ -59,8 +61,8 @@ public class SwerveModuleReal implements SwerveModuleIO {
     private final CANcoderConfiguration absoluteConfig = new CANcoderConfiguration();
     private final StatusSignal<Angle> absolutePosition;
 
-    // Absolute Offset
-    private final Rotation2d angleOffset;
+    /** Applies configs off the main loop so tuning and brake mode changes don't block it. */
+    private final Executor configExecutor = Executors.newSingleThreadExecutor();
 
     /** Real swerve module implementation */
     public SwerveModuleReal(int index, PhoenixOdometryThread odometryThread) {
@@ -70,7 +72,6 @@ public class SwerveModuleReal implements SwerveModuleIO {
         driveMotor = new TalonFX(Constants.Swerve.modulesConstants[index].driveMotorId, loop);
         angleMotor = new TalonFX(Constants.Swerve.modulesConstants[index].angleMotorId, loop);
         absoluteEncoder = new CANcoder(Constants.Swerve.modulesConstants[index].canCoderId, loop);
-        angleOffset = Constants.Swerve.modulesConstants[index].angleOffset;
 
         // Create drive motor signals
         drivePosition = driveMotor.getPosition();
@@ -93,7 +94,7 @@ public class SwerveModuleReal implements SwerveModuleIO {
 
         configDriveMotor(index);
         configAngleMotor(index);
-        configAngleEncoder();
+        configAngleEncoder(index);
 
         // Configure periodic frames
         PhoenixSignals.tryUntilOk(5,
@@ -110,53 +111,30 @@ public class SwerveModuleReal implements SwerveModuleIO {
         PhoenixSignals.registerSignals(isCanivore, drivePosition, driveVelocity, driveAppliedVolts,
             driveSupplyCurrentAmps, driveStatorCurrentAmps, anglePosition, angleVelocity,
             angleAppliedVolts, angleSupplyCurrentAmps, angleStatorCurrentAmps, absolutePosition);
-
-        DeviceDebug.register("SwerveModule_" + index + "_Drive", driveMotor);
-        DeviceDebug.register("SwerveModule_" + index + "_Angle", angleMotor);
-        DeviceDebug.register("SwerveModule_" + index + "_Encoder", absoluteEncoder);
     }
 
     private void configDriveMotor(int index) {
-        /* Drive Motor Config */
-        /* Motor Inverts and Neutral Mode */
-        driveConfig.MotorOutput.Inverted = Constants.Swerve.driveMotorInvert;
+        /* Tunable settings: invert, current limits, ramps, PID */
+        Constants.Swerve.driveMotor.apply(driveConfig);
+        Constants.Swerve.drivePid.apply(driveConfig.Slot0);
+
+        /* Neutral Mode */
         driveConfig.MotorOutput.NeutralMode = Constants.Swerve.driveNeutralMode;
 
         /* Gear Ratio Config */
         driveConfig.Feedback.SensorToMechanismRatio =
             Constants.Swerve.modulesConstants[index].kind.driveGearRatio;
 
-        /* Current Limiting */
-        driveConfig.CurrentLimits.SupplyCurrentLimitEnable =
-            Constants.Swerve.driveEnableCurrentLimit;
-        driveConfig.CurrentLimits.SupplyCurrentLimit = Constants.Swerve.driveCurrentLimit;
-        driveConfig.CurrentLimits.SupplyCurrentLowerLimit = Constants.Swerve.driveCurrentLowerLimit;
-        driveConfig.CurrentLimits.SupplyCurrentLowerTime =
-            Constants.Swerve.driveCurrentLowerTimeThreshold;
-
-        /* PID Config */
-        driveConfig.Slot0.kP = Constants.Swerve.driveKP;
-        driveConfig.Slot0.kI = Constants.Swerve.driveKI;
-        driveConfig.Slot0.kD = Constants.Swerve.driveKD;
-        driveConfig.Slot0.kS = Constants.Swerve.driveKS;
-        driveConfig.Slot0.kV = Constants.Swerve.driveKV;
-        driveConfig.Slot0.kA = Constants.Swerve.driveKA;
-
-        /* Open and Closed Loop Ramping */
-        driveConfig.OpenLoopRamps.DutyCycleOpenLoopRampPeriod = Constants.Swerve.openLoopRamp;
-        driveConfig.OpenLoopRamps.VoltageOpenLoopRampPeriod = Constants.Swerve.openLoopRamp;
-
-        driveConfig.ClosedLoopRamps.DutyCycleClosedLoopRampPeriod = Constants.Swerve.closedLoopRamp;
-        driveConfig.ClosedLoopRamps.VoltageClosedLoopRampPeriod = Constants.Swerve.closedLoopRamp;
-
         PhoenixSignals.tryUntilOk(5, () -> driveMotor.getConfigurator().apply(driveConfig, 0.25));
         PhoenixSignals.tryUntilOk(5, () -> driveMotor.getConfigurator().setPosition(0.0, 0.25));
     }
 
     private void configAngleMotor(int index) {
-        /* Angle Motor Config */
-        /* Motor Inverts and Neutral Mode */
-        angleConfig.MotorOutput.Inverted = Constants.Swerve.angleMotorInvert;
+        /* Tunable settings: invert, current limits, ramps, PID */
+        Constants.Swerve.angleMotor.apply(angleConfig);
+        Constants.Swerve.anglePid.apply(angleConfig.Slot0);
+
+        /* Neutral Mode */
         angleConfig.MotorOutput.NeutralMode = Constants.Swerve.angleNeutralMode;
 
         /* Gear Ratio and Wrapping Config */
@@ -167,27 +145,11 @@ public class SwerveModuleReal implements SwerveModuleIO {
             Constants.Swerve.modulesConstants[index].kind.angleGearRatio;
         angleConfig.ClosedLoopGeneral.ContinuousWrap = true;
 
-        /* Current Limiting */
-        angleConfig.CurrentLimits.SupplyCurrentLimitEnable =
-            Constants.Swerve.angleEnableCurrentLimit;
-        angleConfig.CurrentLimits.SupplyCurrentLimit = Constants.Swerve.angleCurrentLimit;
-        angleConfig.CurrentLimits.SupplyCurrentLowerLimit = Constants.Swerve.angleCurrentLowerLimit;
-        angleConfig.CurrentLimits.SupplyCurrentLowerTime =
-            Constants.Swerve.angleCurrentLowerTimeThreshold;
-
-        /* PID Config */
-        angleConfig.Slot0.kP = Constants.Swerve.angleKP;
-        angleConfig.Slot0.kI = Constants.Swerve.angleKI;
-        angleConfig.Slot0.kD = Constants.Swerve.angleKD;
-
         PhoenixSignals.tryUntilOk(5, () -> angleMotor.getConfigurator().apply(angleConfig));
     }
 
-    private void configAngleEncoder() {
-        /* Angle Encoder Config */
-        absoluteConfig.MagnetSensor.SensorDirection = Constants.Swerve.cancoderInvert;
-        absoluteConfig.MagnetSensor.AbsoluteSensorDiscontinuityPoint = 0.5;
-        absoluteConfig.MagnetSensor.MagnetOffset = -angleOffset.getRotations();
+    private void configAngleEncoder(int index) {
+        Constants.Swerve.modulesConstants[index].encoder.apply(absoluteConfig);
 
         PhoenixSignals.tryUntilOk(5,
             () -> absoluteEncoder.getConfigurator().apply(absoluteConfig, 0.25));
@@ -246,7 +208,8 @@ public class SwerveModuleReal implements SwerveModuleIO {
     @Override
     public void runDriveVelocity(double velocityRadPerSec, double feedforward) {
         driveMotor.setControl(
-            driveVelocityVoltage.withVelocity(Units.radiansToRotations(velocityRadPerSec)).withFeedForward(feedforward));
+            driveVelocityVoltage.withVelocity(Units.radiansToRotations(velocityRadPerSec))
+                .withFeedForward(feedforward));
     }
 
     private final PositionVoltage anglePositionVoltage = new PositionVoltage(0.0);
@@ -257,35 +220,50 @@ public class SwerveModuleReal implements SwerveModuleIO {
     }
 
     @Override
-    public void setDrivePID(double kP, double kI, double kD, double kS, double kV, double kA) {
+    public void applyDriveConstants(TalonFXConstants motor, PIDConstants pid) {
+        // Copy on the main loop thread, then send to the device in the background.
         synchronized (driveConfig) {
-            driveConfig.Slot0.kP = kP;
-            driveConfig.Slot0.kI = kI;
-            driveConfig.Slot0.kD = kD;
-            driveConfig.Slot0.kS = kS;
-            driveConfig.Slot0.kV = kV;
-            driveConfig.Slot0.kA = kA;
-            PhoenixSignals.tryUntilOk(5,
-                () -> driveMotor.getConfigurator().apply(driveConfig, 0.25));
+            motor.apply(driveConfig);
+            pid.apply(driveConfig.Slot0);
         }
+        configExecutor.execute(() -> {
+            synchronized (driveConfig) {
+                PhoenixSignals.tryUntilOk(5,
+                    () -> driveMotor.getConfigurator().apply(driveConfig, 0.25));
+            }
+        });
     }
 
     @Override
-    public void setAnglePID(double kP, double kI, double kD) {
+    public void applyAngleConstants(TalonFXConstants motor, PIDConstants pid) {
         synchronized (angleConfig) {
-            angleConfig.Slot0.kP = kP;
-            angleConfig.Slot0.kI = kI;
-            angleConfig.Slot0.kD = kD;
-            PhoenixSignals.tryUntilOk(5,
-                () -> angleMotor.getConfigurator().apply(angleConfig, 0.25));
+            motor.apply(angleConfig);
+            pid.apply(angleConfig.Slot0);
         }
+        configExecutor.execute(() -> {
+            synchronized (angleConfig) {
+                PhoenixSignals.tryUntilOk(5,
+                    () -> angleMotor.getConfigurator().apply(angleConfig, 0.25));
+            }
+        });
     }
 
-    private final Executor brakeModeExecutor = Executors.newSingleThreadExecutor();
+    @Override
+    public void applyEncoderConstants(CANcoderConstants encoder) {
+        synchronized (absoluteConfig) {
+            encoder.apply(absoluteConfig);
+        }
+        configExecutor.execute(() -> {
+            synchronized (absoluteConfig) {
+                PhoenixSignals.tryUntilOk(5,
+                    () -> absoluteEncoder.getConfigurator().apply(absoluteConfig, 0.25));
+            }
+        });
+    }
 
     @Override
     public void setDriveBrakeMode(boolean enabled) {
-        brakeModeExecutor.execute(() -> {
+        configExecutor.execute(() -> {
             synchronized (driveConfig) {
                 driveConfig.MotorOutput.NeutralMode =
                     enabled ? NeutralModeValue.Brake : NeutralModeValue.Coast;
@@ -297,7 +275,7 @@ public class SwerveModuleReal implements SwerveModuleIO {
 
     @Override
     public void setAngleBrakeMode(boolean enabled) {
-        brakeModeExecutor.execute(() -> {
+        configExecutor.execute(() -> {
             synchronized (angleConfig) {
                 angleConfig.MotorOutput.NeutralMode =
                     enabled ? NeutralModeValue.Brake : NeutralModeValue.Coast;

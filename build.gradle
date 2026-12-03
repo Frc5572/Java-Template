@@ -9,6 +9,14 @@ java {
     targetCompatibility = JavaVersion.VERSION_17
 }
 
+sourceSets {
+    // Desktop tuning tool (./gradlew tune). Not deployed to the robot.
+    tuner {
+        compileClasspath += sourceSets.main.compileClasspath + sourceSets.main.output
+        runtimeClasspath += sourceSets.main.runtimeClasspath + sourceSets.main.output
+    }
+}
+
 def ROBOT_MAIN_CLASS = "frc.robot.Main"
 
 // Define my targets (RoboRIO) and artifacts (deployable files)
@@ -60,12 +68,27 @@ repositories {
         maven { url 'https://maven-clone.frc5572.org/' }
     }
 }
+// Live-tune TunableConstants and save them back into source. See src/tuner.
+tasks.register('tune', JavaExec) {
+    group = 'Execution'
+    description = 'Open the constants tuner'
+    classpath = sourceSets.tuner.runtimeClasspath
+    mainClass = 'frc.tuner.Tuner'
+    workingDir = projectDir
+    dependsOn 'extractReleaseNative'
+    def jni = layout.buildDirectory.dir("jni/release").get().asFile.absolutePath
+    systemProperty 'java.library.path', jni
+    environment 'LD_LIBRARY_PATH', jni
+    environment 'DYLD_LIBRARY_PATH', jni
+    environment 'PATH', jni + File.pathSeparator + System.getenv('PATH')
+}
+
 task(replayWatch, type: JavaExec) {
     mainClass = "org.littletonrobotics.junction.ReplayWatch"
     classpath = sourceSets.main.runtimeClasspath
 }
 dependencies {
-    annotationProcessor wpi.java.deps.wpilibAnnotations()
+    // annotationProcessor wpi.java.deps.wpilibAnnotations()
     implementation wpi.java.deps.wpilib()
     implementation wpi.java.vendor.java()
 
@@ -83,17 +106,22 @@ dependencies {
     nativeRelease wpi.java.vendor.jniRelease(wpi.platforms.desktop)
     simulationRelease wpi.sim.enableRelease()
 
-    annotationProcessor 'com.github.Frc5572:RobotTools:v2.2'
+    annotationProcessor 'com.github.Frc5572.RobotTools:processor:v3.0'
+    implementation 'com.github.Frc5572.RobotTools:annotations:v3.0'
     implementation 'org.jspecify:jspecify:1.0.0'
 
     implementation 'org.apache.httpcomponents:httpclient:4.5.14'
     implementation 'org.apache.httpcomponents:httpmime:4.5.14'
 
+    tunerImplementation 'com.github.javaparser:javaparser-core:3.28.2'
+
     testImplementation 'org.junit.jupiter:junit-jupiter:5.10.1'
+    testImplementation sourceSets.tuner.output
+    testImplementation 'com.github.javaparser:javaparser-core:3.28.2'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 
-    def akitJson = new groovy.json.JsonSlurper().parseText(new File(projectDir.getAbsolutePath() + "/vendordeps/AdvantageKit.json").text)
-    annotationProcessor "org.littletonrobotics.akit:akit-autolog:$akitJson.version"
+    // def akitJson = new groovy.json.JsonSlurper().parseText(new File(projectDir.getAbsolutePath() + "/vendordeps/AdvantageKit.json").text)
+    // annotationProcessor "org.littletonrobotics.akit:akit-autolog:$akitJson.version"
 }
 
 test {

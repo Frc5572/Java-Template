@@ -1,10 +1,13 @@
 package frc.robot.subsystems.swerve.mod;
 
+import org.frc5572.robotools.annotations.GenerateEmptyIO;
 import org.jspecify.annotations.NullMarked;
 import org.littletonrobotics.junction.AutoLog;
 import edu.wpi.first.math.geometry.Rotation2d;
 import frc.robot.subsystems.swerve.util.PhoenixOdometryThread;
-import frc.robot.util.GenerateEmptyIO;
+import frc.robot.util.constants.CANcoderConstants;
+import frc.robot.util.constants.PIDConstants;
+import frc.robot.util.constants.TalonFXConstants;
 
 /** IO for swerve module */
 @GenerateEmptyIO({int.class, PhoenixOdometryThread.class})
@@ -51,11 +54,14 @@ public interface SwerveModuleIO {
     /** Set angle setpoint */
     public void runAnglePosition(Rotation2d rotation);
 
-    /** Set PID constants for drive motor */
-    public void setDrivePID(double kP, double kI, double kD, double kS, double kV, double kA);
+    /** Apply motor settings and Slot0 gains to the drive motor */
+    public void applyDriveConstants(TalonFXConstants motor, PIDConstants pid);
 
-    /** Set PID constants for angle motor */
-    public void setAnglePID(double kP, double kI, double kD);
+    /** Apply motor settings and Slot0 gains to the angle motor */
+    public void applyAngleConstants(TalonFXConstants motor, PIDConstants pid);
+
+    /** Apply settings to the absolute encoder */
+    public void applyEncoderConstants(CANcoderConstants encoder);
 
     /** Set drive brake mode */
     public void setDriveBrakeMode(boolean enabled);

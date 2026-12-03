@@ -4,6 +4,11 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.DoubleSupplier;
 import java.util.function.Supplier;
+import org.frc5572.robotools.annotations.typestate.AltMethod;
+import org.frc5572.robotools.annotations.typestate.InitField;
+import org.frc5572.robotools.annotations.typestate.OptionalField;
+import org.frc5572.robotools.annotations.typestate.RequiredField;
+import org.frc5572.robotools.annotations.typestate.TypeStateBuilder;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 import org.littletonrobotics.junction.Logger;
@@ -22,11 +27,6 @@ import edu.wpi.first.wpilibj2.command.button.Trigger;
 import frc.robot.Constants;
 import frc.robot.subsystems.swerve.Swerve;
 import frc.robot.util.AllianceFlipUtil;
-import frc.robot.util.typestate.AltMethod;
-import frc.robot.util.typestate.InitField;
-import frc.robot.util.typestate.OptionalField;
-import frc.robot.util.typestate.RequiredField;
-import frc.robot.util.typestate.TypeStateBuilder;
 
 /**
  * Command that drives a swerve drivetrain to a specified field-relative pose using a
