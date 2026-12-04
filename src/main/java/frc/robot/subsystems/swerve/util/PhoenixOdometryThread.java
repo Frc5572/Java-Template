@@ -1,9 +1,6 @@
 package frc.robot.subsystems.swerve.util;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Queue;
-import java.util.concurrent.ArrayBlockingQueue;
+import java.util.Arrays;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantLock;
@@ -11,8 +8,10 @@ import java.util.function.DoubleSupplier;
 import org.jspecify.annotations.NullMarked;
 import com.ctre.phoenix6.BaseStatusSignal;
 import com.ctre.phoenix6.CANBus;
+import com.ctre.phoenix6.SignalBatch;
 import com.ctre.phoenix6.StatusCode;
 import com.ctre.phoenix6.StatusSignal;
+import com.ctre.phoenix6.Utils;
 import edu.wpi.first.wpilibj.RobotController;
 import frc.robot.Constants;
 
@@ -21,8 +20,9 @@ import frc.robot.Constants;
  * the main robot loop.
  *
  * <p>
- * This thread is primarily intended to reduce latency and aliasing when collecting drivetrain
- * sensor data (e.g., wheel encoders, gyro rates) used for odometry and state estimation.
+ * This thread only samples. It does no estimation: every sample is pushed into a
+ * {@link SampleQueue}, and the main loop drains the queues into AdvantageKit inputs and runs the
+ * math there, so replay re-runs it.
  *
  * <p>
  * Two categories of signals may be registered:
@@ -33,16 +33,27 @@ import frc.robot.Constants;
  * Phoenix signals</li>
  * </ul>
  *
- * <p>
- * Each registered signal is associated with a thread-safe {@link Queue} into which samples are
- * pushed. Consumers are expected to poll these queues from the main loop while holding the provided
- * odometry lock.
+ * <h2>Timestamps</h2> All times are FPGA seconds. Each sample cycle records:
+ * <ul>
+ * <li>the <b>sample time</b> (when this thread read the signals), into every queue made with
+ * {@link #makeTimestampQueue()};</li>
+ * <li>for each Phoenix signal, the signal's own timestamp (when the device measured it), as that
+ * queue's {@linkplain SampleQueue#timestamp(int) timestamp}. Generic signals use the sample
+ * time.</li>
+ * </ul>
+ * The main loop can then latency-compensate each value to the sample time (see
+ * {@link LatencyCompensation}), the same way CTRE's swerve odometry does.
+ *
+ * <h2>Allocation</h2> After {@link #start()}, the sampling loop does not allocate: values go into
+ * primitive ring buffers, Phoenix signals are read with a preallocated {@link SignalBatch}, and
+ * registered signals live in arrays. The one exception is contention on the shared odometry lock,
+ * where {@link ReentrantLock} may allocate a small wait-queue node.
  *
  * <p>
  * If running on a CAN-FD network, Phoenix signals are synchronized using
- * {@link BaseStatusSignal#waitForAll(double, BaseStatusSignal...)}, allowing all signals to be
+ * {@link SignalBatch#waitForAll(double)} with a timeout of two periods, allowing all signals to be
  * sampled at nearly the same timestamp. On non-CAN-FD networks, the thread sleeps for the
- * configured odometry period and explicitly refreshes signals.
+ * configured odometry period and refreshes signals without blocking.
  *
  * <p>
  * The thread runs as a daemon and will terminate automatically when the JVM exits.
@@ -50,7 +61,66 @@ import frc.robot.Constants;
 @NullMarked
 public class PhoenixOdometryThread extends Thread {
 
+    /** Samples each queue holds before new samples are dropped. */
+    public static final int QUEUE_CAPACITY = 20;
+
     private static final AtomicInteger THREAD_IDS = new AtomicInteger();
+
+    /**
+     * Fixed-capacity queue of samples, each a value and an FPGA timestamp in seconds.
+     *
+     * <p>
+     * Written by the odometry thread and read by the main loop, both while holding the odometry
+     * lock. Reading methods must only be called while holding that lock. When full, new samples
+     * are dropped (every queue is written in the same cycle, so they all drop together).
+     */
+    @NullMarked
+    public static final class SampleQueue {
+        private final double[] values = new double[QUEUE_CAPACITY];
+        private final double[] timestamps = new double[QUEUE_CAPACITY];
+        private int size = 0;
+
+        SampleQueue() {}
+
+        void offer(double value, double timestamp) {
+            if (size == QUEUE_CAPACITY) {
+                return;
+            }
+            values[size] = value;
+            timestamps[size] = timestamp;
+            size++;
+        }
+
+        /** Number of queued samples. */
+        public int size() {
+            return size;
+        }
+
+        /** Value of the {@code i}th oldest queued sample. */
+        public double value(int i) {
+            return values[i];
+        }
+
+        /** Timestamp (FPGA seconds) of the {@code i}th oldest queued sample. */
+        public double timestamp(int i) {
+            return timestamps[i];
+        }
+
+        /** Removes every queued sample. */
+        public void clear() {
+            size = 0;
+        }
+
+        /** Copies the queued values into a new array, oldest first. */
+        public double[] copyValues() {
+            return Arrays.copyOf(values, size);
+        }
+
+        /** Copies the queued timestamps into a new array, oldest first. */
+        public double[] copyTimestamps() {
+            return Arrays.copyOf(timestamps, size);
+        }
+    }
 
     /** Lock shared with odometry consumers to ensure consistent sampling */
     private final Lock odometryLock;
@@ -58,16 +128,20 @@ public class PhoenixOdometryThread extends Thread {
     /** Lock protecting signal registration and Phoenix signal refresh */
     private final Lock signalsLock = new ReentrantLock();
 
+    private final CANBus canBus;
+
     /** Registered Phoenix status signals */
     private BaseStatusSignal[] phoenixSignals = new BaseStatusSignal[0];
+    /** Batch used to wait on / refresh {@link #phoenixSignals} without allocating */
+    private SignalBatch phoenixBatch;
     /** Registered non-Phoenix signal suppliers */
-    private final List<DoubleSupplier> genericSignals = new ArrayList<>();
+    private DoubleSupplier[] genericSignals = new DoubleSupplier[0];
     /** Output queues corresponding to Phoenix signals */
-    private final List<Queue<Double>> phoenixQueues = new ArrayList<>();
+    private SampleQueue[] phoenixQueues = new SampleQueue[0];
     /** Output queues corresponding to generic signals */
-    private final List<Queue<Double>> genericQueues = new ArrayList<>();
-    /** Queues receiving timestamps associated with each sample */
-    private final List<Queue<Double>> timestampQueues = new ArrayList<>();
+    private SampleQueue[] genericQueues = new SampleQueue[0];
+    /** Queues receiving the sample time of each cycle */
+    private SampleQueue[] timestampQueues = new SampleQueue[0];
 
     /** Whether the served CAN bus supports CAN-FD synchronization */
     private final boolean isCANFD;
@@ -81,7 +155,9 @@ public class PhoenixOdometryThread extends Thread {
      */
     public PhoenixOdometryThread(Lock odometryLock, CANBus canBus) {
         this.odometryLock = odometryLock;
+        this.canBus = canBus;
         this.isCANFD = canBus.isNetworkFD();
+        this.phoenixBatch = new SignalBatch(canBus);
         this.setName("PhoenixOdometryThread-" + THREAD_IDS.incrementAndGet() + canBus);
         this.setDaemon(true);
     }
@@ -95,16 +171,24 @@ public class PhoenixOdometryThread extends Thread {
     @Override
     public synchronized void start() {
         // Only start the thread if stuff is actually registered.
-        if (phoenixQueues.size() > 0 || genericQueues.size() > 0) {
+        if (phoenixQueues.length > 0 || genericQueues.length > 0) {
             super.start();
         }
+    }
+
+    private static <T> T[] append(T[] array, T item) {
+        T[] out = Arrays.copyOf(array, array.length + 1);
+        out[array.length] = item;
+        return out;
     }
 
     /**
      * Registers a Phoenix {@link StatusSignal} to be sampled by the thread.
      *
      * <p>
-     * The returned queue will receive one value per odometry tick.
+     * The returned queue receives one sample per odometry tick: the signal value and the signal's
+     * own timestamp converted to FPGA seconds. Pass a {@linkplain StatusSignal#clone() clone} if
+     * the main loop also refreshes the same signal object.
      *
      * <p>
      * This method is thread-safe and may be called before the thread starts.
@@ -112,19 +196,17 @@ public class PhoenixOdometryThread extends Thread {
      * @param signal Phoenix status signal to sample
      * @return queue containing sampled signal values
      */
-    public Queue<Double> registerSignal(StatusSignal<?> signal) {
-        Queue<Double> queue = new ArrayBlockingQueue<>(20);
+    public SampleQueue registerSignal(StatusSignal<?> signal) {
+        SampleQueue queue = new SampleQueue();
         signalsLock.lock();
         odometryLock.lock();
         try {
-            BaseStatusSignal[] newSignals = new BaseStatusSignal[phoenixSignals.length + 1];
-            System.arraycopy(phoenixSignals, 0, newSignals, 0, phoenixSignals.length);
-            newSignals[phoenixSignals.length] = signal;
-            phoenixSignals = newSignals;
-            phoenixQueues.add(queue);
+            phoenixSignals = append(phoenixSignals, signal);
+            phoenixBatch = new SignalBatch(canBus, phoenixSignals);
+            phoenixQueues = append(phoenixQueues, queue);
         } finally {
-            signalsLock.unlock();
             odometryLock.unlock();
+            signalsLock.unlock();
         }
         return queue;
     }
@@ -134,38 +216,37 @@ public class PhoenixOdometryThread extends Thread {
      *
      * <p>
      * This is useful for signals not managed by Phoenix (e.g., WPILib sensors or computed values).
+     * Samples are timestamped with the sample time. The supplier runs on the odometry thread, so
+     * it should not allocate.
      *
      * @param signal supplier producing the value to sample
      * @return queue containing sampled values
      */
-    public Queue<Double> registerSignal(DoubleSupplier signal) {
-        Queue<Double> queue = new ArrayBlockingQueue<>(20);
+    public SampleQueue registerSignal(DoubleSupplier signal) {
+        SampleQueue queue = new SampleQueue();
         signalsLock.lock();
         odometryLock.lock();
         try {
-            genericSignals.add(signal);
-            genericQueues.add(queue);
+            genericSignals = append(genericSignals, signal);
+            genericQueues = append(genericQueues, queue);
         } finally {
-            signalsLock.unlock();
             odometryLock.unlock();
+            signalsLock.unlock();
         }
         return queue;
     }
 
     /**
-     * Creates a queue that receives timestamps corresponding to each sampling cycle.
+     * Creates a queue that receives the sample time (FPGA seconds) of each sampling cycle as its
+     * {@linkplain SampleQueue#value(int) values}.
      *
-     * <p>
-     * The timestamp represents FPGA time in seconds, adjusted for average Phoenix signal latency
-     * when applicable.
-     *
-     * @return queue of sample timestamps (seconds)
+     * @return queue of sample times (seconds)
      */
-    public Queue<Double> makeTimestampQueue() {
-        Queue<Double> queue = new ArrayBlockingQueue<>(20);
+    public SampleQueue makeTimestampQueue() {
+        SampleQueue queue = new SampleQueue();
         odometryLock.lock();
         try {
-            timestampQueues.add(queue);
+            timestampQueues = append(timestampQueues, queue);
         } finally {
             odometryLock.unlock();
         }
@@ -183,27 +264,27 @@ public class PhoenixOdometryThread extends Thread {
      * Sampling behavior differs depending on CAN capabilities:
      * <ul>
      * <li><b>CAN-FD:</b> waits for all Phoenix signals to update together</li>
-     * <li><b>Non-CAN-FD:</b> sleeps for the target period and manually refreshes</li>
+     * <li><b>Non-CAN-FD:</b> sleeps for the target period and refreshes without blocking</li>
      * </ul>
      *
      * <p>
      * All sampled values and timestamps are enqueued atomically under the odometry lock to ensure
-     * consistency for consumers.
+     * consistency for consumers. A cycle whose Phoenix read fails is skipped.
      */
     @Override
     public void run() {
+        final double fdTimeout = 2.0 / Constants.Swerve.odometryFrequency;
+        final long sleepMillis = (long) (1000.0 / Constants.Swerve.odometryFrequency);
+
         while (true) {
             StatusCode status = StatusCode.OK;
             signalsLock.lock();
             try {
-                if (isCANFD && phoenixSignals.length > 0) {
-                    status = BaseStatusSignal.waitForAll(2.0 / Constants.Swerve.odometryFrequency,
-                        phoenixSignals);
+                if (isCANFD && phoenixBatch.size() > 0) {
+                    status = phoenixBatch.waitForAll(fdTimeout);
                 } else {
-                    Thread.sleep((long) (1000.0 / Constants.Swerve.odometryFrequency));
-                    if (phoenixSignals.length > 0) {
-                        status = BaseStatusSignal.refreshAll(phoenixSignals);
-                    }
+                    Thread.sleep(sleepMillis);
+                    status = phoenixBatch.waitForAll(0.0);
                 }
             } catch (InterruptedException e) {
                 e.printStackTrace();
@@ -217,27 +298,40 @@ public class PhoenixOdometryThread extends Thread {
 
             odometryLock.lock();
             try {
-                double timestamp = RobotController.getFPGATime() / 1e6;
-                double totalLatency = 0.0;
-                for (BaseStatusSignal signal : phoenixSignals) {
-                    totalLatency += signal.getTimestamp().getLatency();
-                }
-                if (phoenixSignals.length > 0) {
-                    timestamp -= totalLatency / phoenixSignals.length;
-                }
-
-                for (int i = 0; i < phoenixSignals.length; i++) {
-                    phoenixQueues.get(i).offer(phoenixSignals[i].getValueAsDouble());
-                }
-                for (int i = 0; i < genericSignals.size(); i++) {
-                    genericQueues.get(i).offer(genericSignals.get(i).getAsDouble());
-                }
-                for (int i = 0; i < timestampQueues.size(); i++) {
-                    timestampQueues.get(i).offer(timestamp);
-                }
+                // Read both clocks back to back so Phoenix timestamps convert to FPGA time.
+                double phoenixNow = Utils.getCurrentTimeSeconds();
+                double fpgaNow = RobotController.getFPGATime() / 1e6;
+                recordSample(fpgaNow, phoenixNow);
             } finally {
                 odometryLock.unlock();
             }
+        }
+    }
+
+    /**
+     * Pushes one cycle of samples into the queues. Caller holds the odometry lock.
+     *
+     * @param fpgaNow sample time, FPGA seconds
+     * @param phoenixNow the same instant in Phoenix's time base
+     *        ({@link Utils#getCurrentTimeSeconds()})
+     */
+    void recordSample(double fpgaNow, double phoenixNow) {
+        final double phoenixToFpga = fpgaNow - phoenixNow;
+        final BaseStatusSignal[] signals = phoenixSignals;
+        final SampleQueue[] queues = phoenixQueues;
+        for (int i = 0; i < signals.length; i++) {
+            BaseStatusSignal signal = signals[i];
+            queues[i].offer(signal.getValueAsDouble(),
+                signal.getTimestamp().getTime() + phoenixToFpga);
+        }
+        final DoubleSupplier[] generic = genericSignals;
+        final SampleQueue[] genericQs = genericQueues;
+        for (int i = 0; i < generic.length; i++) {
+            genericQs[i].offer(generic[i].getAsDouble(), fpgaNow);
+        }
+        final SampleQueue[] timeQs = timestampQueues;
+        for (int i = 0; i < timeQs.length; i++) {
+            timeQs[i].offer(fpgaNow, fpgaNow);
         }
     }
 

@@ -1,6 +1,5 @@
 package frc.robot.subsystems.swerve.mod;
 
-import java.util.Queue;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 import org.jspecify.annotations.NullMarked;
@@ -25,6 +24,7 @@ import edu.wpi.first.units.measure.Current;
 import edu.wpi.first.units.measure.Voltage;
 import frc.robot.Constants;
 import frc.robot.subsystems.swerve.util.PhoenixOdometryThread;
+import frc.robot.subsystems.swerve.util.PhoenixOdometryThread.SampleQueue;
 import frc.robot.util.PhoenixSignals;
 import frc.robot.util.constants.CANcoderConstants;
 import frc.robot.util.constants.PIDConstants;
@@ -39,7 +39,8 @@ public class SwerveModuleReal implements SwerveModuleIO {
     private final TalonFXConfiguration driveConfig = new TalonFXConfiguration();
 
     private final StatusSignal<Angle> drivePosition;
-    private final Queue<Double> drivePositionQueue;
+    private final SampleQueue drivePositionQueue;
+    private final SampleQueue driveVelocityQueue;
     private final StatusSignal<AngularVelocity> driveVelocity;
     private final StatusSignal<Voltage> driveAppliedVolts;
     private final StatusSignal<Current> driveSupplyCurrentAmps;
@@ -50,7 +51,8 @@ public class SwerveModuleReal implements SwerveModuleIO {
     private final TalonFXConfiguration angleConfig = new TalonFXConfiguration();
 
     private final StatusSignal<Angle> anglePosition;
-    private final Queue<Double> anglePositionQueue;
+    private final SampleQueue anglePositionQueue;
+    private final SampleQueue angleVelocityQueue;
     private final StatusSignal<AngularVelocity> angleVelocity;
     private final StatusSignal<Voltage> angleAppliedVolts;
     private final StatusSignal<Current> angleSupplyCurrentAmps;
@@ -77,6 +79,7 @@ public class SwerveModuleReal implements SwerveModuleIO {
         drivePosition = driveMotor.getPosition();
         drivePositionQueue = odometryThread.registerSignal(driveMotor.getPosition().clone());
         driveVelocity = driveMotor.getVelocity();
+        driveVelocityQueue = odometryThread.registerSignal(driveMotor.getVelocity().clone());
         driveAppliedVolts = driveMotor.getMotorVoltage();
         driveSupplyCurrentAmps = driveMotor.getSupplyCurrent();
         driveStatorCurrentAmps = driveMotor.getStatorCurrent();
@@ -85,6 +88,7 @@ public class SwerveModuleReal implements SwerveModuleIO {
         anglePosition = angleMotor.getPosition();
         anglePositionQueue = odometryThread.registerSignal(angleMotor.getPosition().clone());
         angleVelocity = angleMotor.getVelocity();
+        angleVelocityQueue = odometryThread.registerSignal(angleMotor.getVelocity().clone());
         angleAppliedVolts = angleMotor.getMotorVoltage();
         angleSupplyCurrentAmps = angleMotor.getSupplyCurrent();
         angleStatorCurrentAmps = angleMotor.getStatorCurrent();
@@ -96,13 +100,14 @@ public class SwerveModuleReal implements SwerveModuleIO {
         configAngleMotor(index);
         configAngleEncoder(index);
 
-        // Configure periodic frames
+        // Configure periodic frames. Velocities run at the odometry rate too: they're sampled
+        // with the positions and used for latency compensation (as in CTRE's swerve).
         PhoenixSignals.tryUntilOk(5,
             () -> BaseStatusSignal.setUpdateFrequencyForAll(Constants.Swerve.odometryFrequency,
-                drivePosition, anglePosition));
+                drivePosition, driveVelocity, anglePosition, angleVelocity));
         PhoenixSignals.tryUntilOk(5,
-            () -> BaseStatusSignal.setUpdateFrequencyForAll(50.0, driveVelocity, driveAppliedVolts,
-                driveSupplyCurrentAmps, driveStatorCurrentAmps, angleVelocity, angleAppliedVolts,
+            () -> BaseStatusSignal.setUpdateFrequencyForAll(50.0, driveAppliedVolts,
+                driveSupplyCurrentAmps, driveStatorCurrentAmps, angleAppliedVolts,
                 angleSupplyCurrentAmps, angleStatorCurrentAmps));
         PhoenixSignals.tryUntilOk(5, () -> ParentDevice.optimizeBusUtilizationForAll(driveMotor,
             angleMotor, absoluteEncoder));
@@ -181,12 +186,27 @@ public class SwerveModuleReal implements SwerveModuleIO {
             Rotation2d.fromRotations(absolutePosition.getValueAsDouble());
 
         // Odometry inputs
-        inputs.odometryDrivePositionsRad =
-            drivePositionQueue.stream().mapToDouble(Units::rotationsToRadians).toArray();
-        inputs.odometryAnglePositions =
-            anglePositionQueue.stream().map(Rotation2d::fromRotations).toArray(Rotation2d[]::new);
+        int n = drivePositionQueue.size();
+        double[] drivePositions = new double[n];
+        double[] driveVelocities = new double[n];
+        Rotation2d[] anglePositions = new Rotation2d[n];
+        double[] angleVelocities = new double[n];
+        for (int i = 0; i < n; i++) {
+            drivePositions[i] = Units.rotationsToRadians(drivePositionQueue.value(i));
+            driveVelocities[i] = Units.rotationsToRadians(driveVelocityQueue.value(i));
+            anglePositions[i] = Rotation2d.fromRotations(anglePositionQueue.value(i));
+            angleVelocities[i] = Units.rotationsToRadians(angleVelocityQueue.value(i));
+        }
+        inputs.odometryDrivePositionsRad = drivePositions;
+        inputs.odometryDriveVelocityRadsPerSec = driveVelocities;
+        inputs.odometryDriveTimestamps = drivePositionQueue.copyTimestamps();
+        inputs.odometryAnglePositions = anglePositions;
+        inputs.odometryAngleVelocityRadsPerSec = angleVelocities;
+        inputs.odometryAngleTimestamps = anglePositionQueue.copyTimestamps();
         drivePositionQueue.clear();
+        driveVelocityQueue.clear();
         anglePositionQueue.clear();
+        angleVelocityQueue.clear();
     }
 
     private final VoltageOut driveVoltage = new VoltageOut(0.0);

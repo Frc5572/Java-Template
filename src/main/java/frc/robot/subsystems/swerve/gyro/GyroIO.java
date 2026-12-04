@@ -22,7 +22,11 @@ public interface GyroIO {
         public Rotation2d roll = Rotation2d.kZero;
         public double rollVelocityRadPerSec;
 
+        /* Odometry samples, one entry per odometry thread sample. Timestamps are when the yaw was
+         * measured (FPGA seconds); compensate to the sample time with LatencyCompensation. */
         public double[] yawRads = new double[0];
+        public double[] odometryYawVelocityRadsPerSec = new double[0];
+        public double[] odometryYawTimestamps = new double[0];
     }
 
     /** Update inputs */

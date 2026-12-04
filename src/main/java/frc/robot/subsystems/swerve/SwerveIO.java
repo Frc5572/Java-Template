@@ -14,6 +14,10 @@ public interface SwerveIO {
     /** Inputs for swerve timestamps */
     @AutoLog
     public static class SwerveInputs {
+        /**
+         * When the odometry thread took each sample (FPGA seconds). Odometry signals are
+         * latency-compensated to these times.
+         */
         public double[] timestamps = new double[0];
     }
 

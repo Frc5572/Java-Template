@@ -8,6 +8,7 @@ import edu.wpi.first.math.kinematics.SwerveModulePosition;
 import edu.wpi.first.math.kinematics.SwerveModuleState;
 import edu.wpi.first.math.util.Units;
 import frc.robot.Constants;
+import frc.robot.subsystems.swerve.util.LatencyCompensation;
 import frc.robot.util.constants.CANcoderConstants;
 import frc.robot.util.constants.PIDConstants;
 import frc.robot.util.constants.TalonFXConstants;
@@ -107,17 +108,35 @@ public class SwerveModule {
 
     private SwerveModulePosition[] odometryPositions = new SwerveModulePosition[0];
 
-    /** Periodic function (doesn't update inputs) */
-    public void periodic() {
+    /**
+     * Periodic function (doesn't update inputs).
+     *
+     * <p>
+     * Builds this cycle's odometry positions, extrapolating each drive and angle sample from when
+     * it was measured to its sample time using the sampled velocity (see
+     * {@link LatencyCompensation}).
+     *
+     * @param sampleTimestamps when the odometry thread took each sample (FPGA seconds)
+     */
+    public void periodic(double[] sampleTimestamps) {
         encoderConstants.ifDirty(io::applyEncoderConstants);
 
         int sampleCount = inputs.odometryDrivePositionsRad.length;
+        double[] angleRads = new double[sampleCount];
+        for (int i = 0; i < sampleCount; i++) {
+            angleRads[i] = inputs.odometryAnglePositions[i].getRadians();
+        }
+        double wheelRadiusMeters = Constants.Swerve.wheelRadius.in(Meters);
         odometryPositions = new SwerveModulePosition[sampleCount];
         for (int i = 0; i < sampleCount; i++) {
-            double positionMeters =
-                inputs.odometryDrivePositionsRad[i] * Constants.Swerve.wheelRadius.in(Meters);
-            Rotation2d angle = inputs.odometryAnglePositions[i];
-            odometryPositions[i] = new SwerveModulePosition(positionMeters, angle);
+            double driveRad = LatencyCompensation.compensate(inputs.odometryDrivePositionsRad,
+                inputs.odometryDriveVelocityRadsPerSec, inputs.odometryDriveTimestamps,
+                sampleTimestamps, i);
+            double angleRad = LatencyCompensation.compensate(angleRads,
+                inputs.odometryAngleVelocityRadsPerSec, inputs.odometryAngleTimestamps,
+                sampleTimestamps, i);
+            odometryPositions[i] = new SwerveModulePosition(driveRad * wheelRadiusMeters,
+                Rotation2d.fromRadians(angleRad));
         }
     }
 
