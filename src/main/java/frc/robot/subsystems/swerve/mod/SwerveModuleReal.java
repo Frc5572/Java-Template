@@ -235,8 +235,9 @@ public class SwerveModuleReal implements SwerveModuleIO {
     private final PositionVoltage anglePositionVoltage = new PositionVoltage(0.0);
 
     @Override
-    public void runAnglePosition(Rotation2d rotation) {
-        angleMotor.setControl(anglePositionVoltage.withPosition(rotation.getRotations()));
+    public void runAnglePosition(Rotation2d rotation, double velocityRadPerSec) {
+        angleMotor.setControl(anglePositionVoltage.withPosition(rotation.getRotations())
+            .withVelocity(Units.radiansToRotations(velocityRadPerSec)));
     }
 
     @Override

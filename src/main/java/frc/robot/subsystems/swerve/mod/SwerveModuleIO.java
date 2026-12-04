@@ -56,8 +56,13 @@ public interface SwerveModuleIO {
     /** Set velocity setpoint */
     public void runDriveVelocity(double velocityRadPerSec, double feedforward);
 
-    /** Set angle setpoint */
-    public void runAnglePosition(Rotation2d rotation);
+    /**
+     * Set angle setpoint.
+     *
+     * @param rotation target angle
+     * @param velocityRadPerSec how fast the target is moving (feeds the angle Slot0 kV)
+     */
+    public void runAnglePosition(Rotation2d rotation, double velocityRadPerSec);
 
     /** Apply motor settings and Slot0 gains to the drive motor */
     public void applyDriveConstants(TalonFXConstants motor, PIDConstants pid);
