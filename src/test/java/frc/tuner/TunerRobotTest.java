@@ -2,10 +2,14 @@ package frc.tuner;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import java.io.IOException;
+import java.net.ServerSocket;
+import java.nio.file.Path;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import edu.wpi.first.networktables.NetworkTableInstance;
 import frc.robot.util.constants.PIDConstants;
 import frc.robot.util.constants.PIDConstantsBuilder;
@@ -35,10 +39,19 @@ class TunerRobotTest {
         throw new AssertionError("timed out");
     }
 
+    /** A port nothing is listening on, so the test doesn't clash with a running robot sim. */
+    private static int freePort() throws IOException {
+        try (ServerSocket socket = new ServerSocket(0)) {
+            return socket.getLocalPort();
+        }
+    }
+
     @Test
-    void tunesOverNetworkTables() throws Exception {
+    void tunesOverNetworkTables(@TempDir Path dir) throws Exception {
+        // TunableConstants always publishes to the default instance, so the "robot" uses it too
         NetworkTableInstance robotNt = NetworkTableInstance.getDefault();
-        robotNt.startServer("tuner-test.json", "", 0, 5810);
+        int port = freePort();
+        robotNt.startServer(dir.resolve("networktables.json").toString(), "", 0, port);
         PIDConstants pid = new PIDConstantsBuilder("TunerTest/PID").kP(1.0).finish();
         assertTrue(pid.checkDirty());
 
@@ -49,7 +62,7 @@ class TunerRobotTest {
             }
         }, c -> {
         })) {
-            conn.connect("localhost");
+            conn.connect("localhost", port);
             await(() -> new Value.DoubleValue(1.0).equals(seen.get("TunerTest/PID/kP")), () -> {
             });
 
