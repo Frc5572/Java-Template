@@ -5,6 +5,7 @@ import java.util.function.IntSupplier;
 /**
  * Independently observes changes to one or more revision numbers.
  *
+ * <p>
  * Intended for use from a single thread.
  */
 public final class ChangeObserver {
@@ -13,6 +14,10 @@ public final class ChangeObserver {
     private final int[] revisions;
     private final int[] newRevisions;
 
+    /**
+     * @param revisionSuppliers sources of revision numbers to watch; their current values are taken
+     *        as the clean baseline
+     */
     public ChangeObserver(IntSupplier... revisionSuppliers) {
         this.revisionSuppliers = revisionSuppliers.clone();
         this.revisions = new int[revisionSuppliers.length];
