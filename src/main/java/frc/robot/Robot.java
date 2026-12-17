@@ -17,6 +17,7 @@ import org.littletonrobotics.junction.wpilog.WPILOGWriter;
 import edu.wpi.first.wpilibj.Timer;
 import edu.wpi.first.wpilibj2.command.CommandScheduler;
 import frc.robot.util.PhoenixSignals;
+import frc.robot.util.constants.TunableConstants;
 
 /**
  * Runs tasks on Roborio in this file.
@@ -101,6 +102,7 @@ public class Robot extends LoggedRobot {
     @Override
     public void robotPeriodic() {
         PhoenixSignals.refreshAll();
+        TunableConstants.updateAll();
 
         CommandScheduler.getInstance().run();
 

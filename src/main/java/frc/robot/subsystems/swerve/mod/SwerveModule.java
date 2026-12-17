@@ -11,8 +11,10 @@ import edu.wpi.first.math.util.Units;
 import frc.robot.Constants;
 import frc.robot.subsystems.swerve.util.LatencyCompensation;
 import frc.robot.util.constants.CANcoderConstants;
+import frc.robot.util.constants.ChangeObserver;
 import frc.robot.util.constants.PIDConstants;
 import frc.robot.util.constants.TalonFXConstants;
+import frc.robot.util.constants.TunableConstants;
 
 /** Swerve Module */
 @NullMarked
@@ -22,6 +24,11 @@ public class SwerveModule {
     private final SwerveModuleIO io;
     private final CANcoderConstants encoderConstants;
     private final SwerveModuleInputsAutoLogged inputs = new SwerveModuleInputsAutoLogged();
+    private final ChangeObserver driveObserver =
+        TunableConstants.observe(Constants.Swerve.driveMotor, Constants.Swerve.drivePid);
+    private final ChangeObserver angleObserver =
+        TunableConstants.observe(Constants.Swerve.angleMotor, Constants.Swerve.anglePid);
+    private final ChangeObserver encoderObserver;
 
     /** Main loop period; matches the discretization in {@code Swerve.setModuleStates}. */
     private static final double LOOP_PERIOD_SECONDS = 0.02;
@@ -62,6 +69,7 @@ public class SwerveModule {
         this.couplingOffsetKey = inputsName + "/CouplingOffsetRad";
         this.steerFeedforwardKey = inputsName + "/SteerVelocityFeedforwardRadPerSec";
         this.couplingFeedforwardKey = inputsName + "/DriveCouplingFeedforwardRadPerSec";
+        this.encoderObserver = TunableConstants.observe(this.encoderConstants);
     }
 
     /**
@@ -189,7 +197,11 @@ public class SwerveModule {
      * @param sampleTimestamps when the odometry thread took each sample (FPGA seconds)
      */
     public void periodic(double[] sampleTimestamps) {
-        encoderConstants.ifDirty(io::applyEncoderConstants);
+        driveObserver.ifDirty(
+            () -> io.applyDriveConstants(Constants.Swerve.driveMotor, Constants.Swerve.drivePid));
+        angleObserver.ifDirty(
+            () -> io.applyAngleConstants(Constants.Swerve.angleMotor, Constants.Swerve.anglePid));
+        encoderObserver.ifDirty(() -> io.applyEncoderConstants(encoderConstants));
 
         int sampleCount = inputs.odometryDrivePositionsRad.length;
         double[] angleRads = new double[sampleCount];
