@@ -9,8 +9,10 @@ import edu.wpi.first.math.kinematics.SwerveModuleState;
 import edu.wpi.first.math.util.Units;
 import frc.robot.Constants;
 import frc.robot.util.constants.CANcoderConstants;
+import frc.robot.util.constants.ChangeObserver;
 import frc.robot.util.constants.PIDConstants;
 import frc.robot.util.constants.TalonFXConstants;
+import frc.robot.util.constants.TunableConstants;
 
 /** Swerve Module */
 @NullMarked
@@ -20,6 +22,11 @@ public class SwerveModule {
     private final SwerveModuleIO io;
     private final CANcoderConstants encoderConstants;
     private final SwerveModuleInputsAutoLogged inputs = new SwerveModuleInputsAutoLogged();
+    private final ChangeObserver driveObserver =
+        TunableConstants.observe(Constants.Swerve.driveMotor, Constants.Swerve.drivePid);
+    private final ChangeObserver angleObserver =
+        TunableConstants.observe(Constants.Swerve.angleMotor, Constants.Swerve.anglePid);
+    private final ChangeObserver encoderObserver;
 
     /**
      * Swerve Module
@@ -31,6 +38,7 @@ public class SwerveModule {
         this.inputsName = "Swerve/Module" + moduleId;
         this.io = io;
         this.encoderConstants = Constants.Swerve.modulesConstants[moduleId].encoder;
+        this.encoderObserver = TunableConstants.observe(this.encoderConstants);
     }
 
     /**
@@ -109,7 +117,11 @@ public class SwerveModule {
 
     /** Periodic function (doesn't update inputs) */
     public void periodic() {
-        encoderConstants.ifDirty(io::applyEncoderConstants);
+        driveObserver.ifDirty(
+            () -> io.applyDriveConstants(Constants.Swerve.driveMotor, Constants.Swerve.drivePid));
+        angleObserver.ifDirty(
+            () -> io.applyAngleConstants(Constants.Swerve.angleMotor, Constants.Swerve.anglePid));
+        encoderObserver.ifDirty(() -> io.applyEncoderConstants(encoderConstants));
 
         int sampleCount = inputs.odometryDrivePositionsRad.length;
         odometryPositions = new SwerveModulePosition[sampleCount];
