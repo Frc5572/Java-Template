@@ -34,9 +34,14 @@ public interface SwerveModuleIO {
         public boolean absoluteAngleConnected;
         public Rotation2d angleAbsolutePosition = Rotation2d.kZero;
 
+        /* Odometry samples, one entry per odometry thread sample. Timestamps are when each signal
+         * was measured (FPGA seconds); compensate to the sample time with LatencyCompensation. */
         public double[] odometryDrivePositionsRad = new double[0];
         public double[] odometryDriveVelocityRadsPerSec = new double[0];
+        public double[] odometryDriveTimestamps = new double[0];
         public Rotation2d[] odometryAnglePositions = new Rotation2d[0];
+        public double[] odometryAngleVelocityRadsPerSec = new double[0];
+        public double[] odometryAngleTimestamps = new double[0];
     }
 
     /** Update inputs */
@@ -51,8 +56,13 @@ public interface SwerveModuleIO {
     /** Set velocity setpoint */
     public void runDriveVelocity(double velocityRadPerSec, double feedforward);
 
-    /** Set angle setpoint */
-    public void runAnglePosition(Rotation2d rotation);
+    /**
+     * Set angle setpoint.
+     *
+     * @param rotation target angle
+     * @param velocityRadPerSec how fast the target is moving (feeds the angle Slot0 kV)
+     */
+    public void runAnglePosition(Rotation2d rotation, double velocityRadPerSec);
 
     /** Apply motor settings and Slot0 gains to the drive motor */
     public void applyDriveConstants(TalonFXConstants motor, PIDConstants pid);

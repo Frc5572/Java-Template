@@ -62,11 +62,16 @@ public final class RobotConnection implements AutoCloseable {
      * {@code localhost} for simulation).
      */
     public void connect(String target) {
+        connect(target, NetworkTableInstance.kDefaultPort4);
+    }
+
+    /** Like {@link #connect(String)}, but to a server on {@code port} instead of the default. */
+    public void connect(String target, int port) {
         String t = target.trim();
         if (t.matches("\\d+")) {
-            inst.setServerTeam(Integer.parseInt(t));
+            inst.setServerTeam(Integer.parseInt(t), port);
         } else {
-            inst.setServer(t);
+            inst.setServer(t, port);
         }
     }
 

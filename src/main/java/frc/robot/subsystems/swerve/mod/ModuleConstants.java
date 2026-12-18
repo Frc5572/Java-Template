@@ -12,14 +12,22 @@ public class ModuleConstants {
 
     /** Constants for vendor swerve modules */
     public static enum ModuleKind {
-        Mk4i(5.36, 150.0 / 7.0), Mk4n(5.36, 18.75);
+        // 5.36:1 is 50/16 * 16/28 * 45/15 (16T pinion). The drive shaft passes through the
+        // steering axis after the first stage, so the coupling ratio is that stage: 50/16.
+        Mk4i(5.36, 150.0 / 7.0, 50.0 / 16.0), Mk4n(5.36, 18.75, 50.0 / 16.0);
 
         public final double driveGearRatio;
         public final double angleGearRatio;
+        /**
+         * Drive motor rotations per steer rotation with the wheel not rolling (CTRE's "couple
+         * ratio"). The sign depends on motor inversions; check it on the robot.
+         */
+        public final double couplingRatio;
 
-        ModuleKind(double driveGearRatio_, double angleGearRatio_) {
+        ModuleKind(double driveGearRatio_, double angleGearRatio_, double couplingRatio_) {
             driveGearRatio = driveGearRatio_;
             angleGearRatio = angleGearRatio_;
+            couplingRatio = couplingRatio_;
         }
 
 

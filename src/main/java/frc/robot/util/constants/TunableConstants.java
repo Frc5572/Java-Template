@@ -1,12 +1,14 @@
 package frc.robot.util.constants;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.DoubleConsumer;
 import java.util.function.DoubleSupplier;
+import java.util.function.IntSupplier;
 import java.util.function.Supplier;
 import org.jspecify.annotations.NullMarked;
 import org.littletonrobotics.junction.LogTable;
@@ -45,26 +47,47 @@ import frc.robot.Constants;
  * live edits.
  *
  * <p>
- * Fields may also be changed from code (e.g. {@code encoder.magnetOffset = 0.25}). The next
- * {@link #checkDirty()} publishes the new value to NetworkTables, logs it, and reports the group as
- * dirty. If code and NetworkTables both change a field in the same loop, the code value wins.
+ * Every instance is synced once per loop by {@link #updateAll()}. Consumers watch for changes with
+ * a {@link ChangeObserver} from {@link #observe(TunableConstants...)}, so any number of consumers
+ * can independently react to the same group.
  *
- * @param <T> the subclass type, passed back to {@link #ifDirty(Consumer)}
+ * <p>
+ * Fields may also be changed from code (e.g. {@code encoder.magnetOffset = 0.25}). The next update
+ * publishes the new value to NetworkTables, logs it, and bumps the group's revision. If code and
+ * NetworkTables both change a field in the same loop, the code value wins.
+ *
+ * @param <T> the subclass type
  */
 @NullMarked
 public abstract class TunableConstants<T extends TunableConstants<T>> implements LoggableInputs {
 
     private static final String ROOT = "Tunables/";
+    private static final List<TunableConstants<?>> ALL = new ArrayList<>();
 
     private final String name;
     private final List<Field> fields = new ArrayList<>();
-    private boolean dirty = true;
+    int revisionId = 0;
 
     /**
      * @param name path for this group of constants, e.g. {@code "Swerve/DriveMotor"}
      */
     protected TunableConstants(String name) {
         this.name = name;
+        synchronized (ALL) {
+            ALL.add(this);
+        }
+    }
+
+    /**
+     * Sync and log every tunable group. Call once per loop, before anything that observes them
+     * (e.g. at the start of {@code robotPeriodic()}).
+     */
+    public static void updateAll() {
+        synchronized (ALL) {
+            for (int i = 0; i < ALL.size(); i++) {
+                ALL.get(i).periodic();
+            }
+        }
     }
 
     /** Name (path) of this group of constants. */
@@ -89,46 +112,20 @@ public abstract class TunableConstants<T extends TunableConstants<T>> implements
 
     /**
      * Sync changes made from code or NetworkTables (or read from the replay log), log the current
-     * values, and report whether anything changed since the last call. Always true on the first
-     * call. Call this once per loop.
+     * values, and bump the revision if anything changed. Normally called via {@link #updateAll()}.
      */
-    public final boolean checkDirty() {
+    public final void periodic() {
         boolean readNetworkTables = Constants.tunable && !Logger.hasReplaySource();
+        boolean isDirty = false;
         for (Field field : fields) {
             if (field.sync(readNetworkTables)) {
-                dirty = true;
+                isDirty = true;
             }
         }
+        if (isDirty) {
+            revisionId++;
+        }
         Logger.processInputs(ROOT + name, this);
-        boolean wasDirty = dirty;
-        dirty = false;
-        return wasDirty;
-    }
-
-    /**
-     * Run {@code consumer} with these constants if they have changed since the last call (and on
-     * the first call). Call this once per loop, e.g. from a subsystem's {@code periodic()}.
-     */
-    @SuppressWarnings("unchecked")
-    public final void ifDirty(Consumer<T> consumer) {
-        if (checkDirty()) {
-            consumer.accept((T) this);
-        }
-    }
-
-    /**
-     * Check every group and run {@code action} once if any of them changed. Use this when several
-     * groups feed the same device configuration, so the config is only applied once.
-     */
-    public static void ifAnyDirty(Runnable action, TunableConstants<?>... constants) {
-        boolean anyDirty = false;
-        for (TunableConstants<?> c : constants) {
-            // Check every group (no short circuit) so each one syncs and logs.
-            anyDirty |= c.checkDirty();
-        }
-        if (anyDirty) {
-            action.run();
-        }
     }
 
     @Override
@@ -140,11 +137,24 @@ public abstract class TunableConstants<T extends TunableConstants<T>> implements
 
     @Override
     public final void fromLog(LogTable table) {
+        boolean isDirty = false;
         for (Field field : fields) {
             if (field.fromLog(table)) {
-                dirty = true;
+                isDirty = true;
             }
         }
+        if (isDirty) {
+            revisionId++;
+        }
+    }
+
+    /**
+     * Create an observer that reports when any of {@code constants} changes. Starts clean: changes
+     * made before this call are not reported.
+     */
+    public static ChangeObserver observe(TunableConstants<?>... constants) {
+        return new ChangeObserver(Arrays.stream(constants)
+            .map(c -> (IntSupplier) () -> c.revisionId).toArray(IntSupplier[]::new));
     }
 
     private String topic(String key) {

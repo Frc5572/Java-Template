@@ -24,11 +24,11 @@ import frc.robot.subsystems.swerve.gyro.GyroInputsAutoLogged;
 import frc.robot.subsystems.swerve.mod.SwerveModule;
 import frc.robot.subsystems.swerve.mod.SwerveModuleIO;
 import frc.robot.subsystems.swerve.util.MoveToPoseBuilder;
+import frc.robot.subsystems.swerve.util.LatencyCompensation;
 import frc.robot.subsystems.swerve.util.PhoenixOdometryThread;
 import frc.robot.subsystems.swerve.util.SwerveRateLimiter;
 import frc.robot.subsystems.swerve.util.TuningCommands;
 import frc.robot.util.AllianceFlipUtil;
-import frc.robot.util.constants.TunableConstants;
 
 /**
  * Primary swerve drivetrain subsystem.
@@ -155,21 +155,9 @@ public final class Swerve extends SubsystemBase {
 
         this.odometryLock.unlock();
 
-        // Shared motor constants are checked once here (not per module) so every module sees the
-        // change.
-        TunableConstants.ifAnyDirty(() -> {
-            for (SwerveModule module : modules) {
-                module.applyDriveConstants(Constants.Swerve.driveMotor, Constants.Swerve.drivePid);
-            }
-        }, Constants.Swerve.driveMotor, Constants.Swerve.drivePid);
-        TunableConstants.ifAnyDirty(() -> {
-            for (SwerveModule module : modules) {
-                module.applyAngleConstants(Constants.Swerve.angleMotor, Constants.Swerve.anglePid);
-            }
-        }, Constants.Swerve.angleMotor, Constants.Swerve.anglePid);
-
+        double[] sampleTimestamps = this.inputs.timestamps;
         for (int i = 0; i < modules.length; i++) {
-            this.modules[i].periodic();
+            this.modules[i].periodic(sampleTimestamps);
         }
 
         SwerveModuleState[] wheelStates = new SwerveModuleState[modules.length];
@@ -178,7 +166,6 @@ public final class Swerve extends SubsystemBase {
         }
         ChassisSpeeds currentSpeeds =
             Constants.Swerve.swerveKinematics.toChassisSpeeds(wheelStates);
-        double[] sampleTimestamps = this.inputs.timestamps;
         SwerveModulePosition[] wheelPositions = new SwerveModulePosition[modules.length];
         for (int i = 0; i < sampleTimestamps.length; i++) {
             for (int j = 0; j < modules.length; j++) {
@@ -186,7 +173,9 @@ public final class Swerve extends SubsystemBase {
             }
             Rotation2d gyroYaw;
             if (gyroInputs.connected) {
-                gyroYaw = Rotation2d.fromRadians(gyroInputs.yawRads[i]);
+                gyroYaw = Rotation2d.fromRadians(LatencyCompensation.compensate(
+                    gyroInputs.yawRads, gyroInputs.odometryYawVelocityRadsPerSec,
+                    gyroInputs.odometryYawTimestamps, sampleTimestamps, i));
             } else {
                 Twist2d wheelTwist =
                     Constants.Swerve.swerveKinematics.toTwist2d(lastWheelPositions, wheelPositions);
