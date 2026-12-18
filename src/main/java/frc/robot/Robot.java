@@ -137,6 +137,11 @@ public class Robot extends LoggedRobot {
     @Override
     public void testPeriodic() {}
 
+    @Override
+    public void simulationPeriodic() {
+        robotContainer.simulationPeriodic();
+    }
+
     private static final String environmentVariable = "AKIT_LOG_PATH";
     private static final String advantageScopeFileName = "akit-log-path.txt";
 
